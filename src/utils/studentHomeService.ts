@@ -138,16 +138,13 @@ const getCursosConExamenParaRendir = async (
     if (toMillis(data.fechaRealizacion) > toMillis(actual.ultimo.fechaRealizacion)) actual.ultimo = data;
   }
 
-  // Igual que resolveIntentosMaximos: primero el del examen, después cualquiera del curso
+  // Igual que resolveIntentosMaximos: solo cuenta el override del mismo examen
   const overridePorExamen = new Map<string, number>();
-  const overridePorCurso = new Map<string, number>();
   for (const doc of overridesSnap.docs) {
     const data = doc.data() || {};
     const max = normalizeIntentosMaximos(data.intentosMaximos);
     if (max == null) continue;
     if (doc.id === `${uid}__${String(data.idExamen || "")}`) overridePorExamen.set(String(data.idExamen), max);
-    const idFormacion = String(data.idFormacion || "").trim();
-    if (idFormacion && !overridePorCurso.has(idFormacion)) overridePorCurso.set(idFormacion, max);
   }
 
   cursos.forEach((curso, index) => {
@@ -163,7 +160,6 @@ const getCursosConExamenParaRendir = async (
 
       const intentosMaximos =
         overridePorExamen.get(examenDoc.id) ??
-        overridePorCurso.get(curso.id) ??
         getIntentosDefaultExamen(examenData);
       if ((intentos?.total ?? 0) >= intentosMaximos) return false;
 
