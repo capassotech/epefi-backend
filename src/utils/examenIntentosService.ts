@@ -37,38 +37,26 @@ const normalizeIntentosMaximos = (raw: unknown): number | null => {
   return Math.floor(value);
 };
 
+/**
+ * Límite de intentos del alumno para ESTE examen: su override personalizado de este examen o,
+ * si no tiene, el límite general del examen. Un override cargado en otro examen del mismo curso
+ * no cuenta: antes se usaba como fallback y le daba intentos de más en los demás exámenes.
+ */
 export const resolveIntentosMaximos = async (
   idAlumno: string,
   idExamen: string,
-  idFormacion?: string,
+  _idFormacion?: string,
   intentosDefault: number = MAX_INTENTOS_EXAMEN
 ): Promise<number> => {
-  if (!idAlumno) return intentosDefault;
+  if (!idAlumno || !idExamen) return intentosDefault;
 
-  if (idExamen) {
-    const doc = await intentosUsuarioCollection
-      .doc(buildIntentosUsuarioDocId(idAlumno, idExamen))
-      .get();
+  const doc = await intentosUsuarioCollection
+    .doc(buildIntentosUsuarioDocId(idAlumno, idExamen))
+    .get();
 
-    if (doc.exists) {
-      const normalized = normalizeIntentosMaximos(doc.data()?.intentosMaximos);
-      if (normalized != null) return normalized;
-    }
-  }
-
-  // Fallback: si hay varios exámenes en la formación, usar el override del alumno
-  // aunque el endpoint de estado haya elegido otro documento de examen.
-  if (idFormacion) {
-    const snap = await intentosUsuarioCollection
-      .where("idAlumno", "==", idAlumno)
-      .get();
-
-    for (const doc of snap.docs) {
-      const data = doc.data() || {};
-      if (String(data.idFormacion || "").trim() !== idFormacion) continue;
-      const normalized = normalizeIntentosMaximos(data.intentosMaximos);
-      if (normalized != null) return normalized;
-    }
+  if (doc.exists) {
+    const normalized = normalizeIntentosMaximos(doc.data()?.intentosMaximos);
+    if (normalized != null) return normalized;
   }
 
   return intentosDefault;

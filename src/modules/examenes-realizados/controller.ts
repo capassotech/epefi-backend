@@ -372,8 +372,26 @@ export const submitExamenRealizado = async (
       motivoCierre: payload.motivoCierre ?? "envio",
     };
 
+    // Contar y guardar en la misma transacción: dos envíos distintos al mismo tiempo (otra pestaña,
+    // otro dispositivo) no pueden pasar los dos el límite de intentos.
+    let resultado: { tipo: "creado"; intentosContados: number } | { tipo: "ya_guardado" } | { tipo: "agotado"; usados: number };
     try {
-      await intentoRef.create(registro);
+      resultado = await firestore.runTransaction(async (tx) => {
+        const guardado = await tx.get(intentoRef);
+        if (guardado.exists) return { tipo: "ya_guardado" as const };
+
+        const actuales = await tx.get(
+          examenesRealizadosCollection
+            .where("idAlumno", "==", uid)
+            .where("idExamen", "==", payload.idExamen)
+        );
+        if (actuales.size >= intentosMaximos) {
+          return { tipo: "agotado" as const, usados: actuales.size };
+        }
+
+        tx.create(intentoRef, registro);
+        return { tipo: "creado" as const, intentosContados: actuales.size + 1 };
+      });
     } catch (error: any) {
       // Dos reenvíos del mismo envío al mismo tiempo: el otro ya lo guardó
       if (error?.code === FIRESTORE_ALREADY_EXISTS) {
@@ -381,6 +399,20 @@ export const submitExamenRealizado = async (
         if (respuesta) return respuesta;
       }
       throw error;
+    }
+
+    if (resultado.tipo === "ya_guardado") {
+      const respuesta = await responderYaGuardado();
+      if (respuesta) return respuesta;
+    }
+
+    if (resultado.tipo === "agotado") {
+      return res.status(403).json({
+        codigo: "INTENTOS_AGOTADOS",
+        error: mensajeIntentosAgotados(intentosMaximos),
+        intentosUsados: resultado.usados,
+        intentosMaximos,
+      });
     }
 
     return await responderEnvio({
@@ -391,7 +423,8 @@ export const submitExamenRealizado = async (
       fechaRealizacion: now.toISOString(),
       examenData,
       uid,
-      intentosContados: intentosUsados + 1,
+      intentosContados:
+        resultado.tipo === "creado" ? resultado.intentosContados : intentosUsados + 1,
       intentosMaximos,
     });
   } catch (error) {

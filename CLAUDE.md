@@ -30,3 +30,7 @@ Las reglas generales están en `../CLAUDE.md`. Ojo con los mensajes de error: se
 - Los listados de admin usan `select` (`CAMPOS_LISTADO`): si el listado necesita un campo nuevo, agregarlo ahí.
 - Los listados de admin también se comparten unos segundos: intentos 10 s (`invalidateExamenesRealizadosListado` al corregir) y usuarios 15 s (lo limpia `index.ts` en cualquier escritura de usuarios, cursos o materias). No modificar los resultados de esas cachés.
 - El límite de intentos de login es por cuenta, no por IP.
+
+## Límite de intentos
+- El límite de un alumno en un examen es su override de **ese** examen (`examenes_intentos_usuario/{uid}__{idExamen}`) o el `intentosMaximos` del examen. Un override de otro examen del mismo curso no cuenta.
+- El envío cuenta los intentos y guarda el nuevo dentro de una transacción, para que dos envíos simultáneos no pasen el límite.
